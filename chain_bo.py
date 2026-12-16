@@ -197,7 +197,15 @@ class ChainBO:
             stage1.append(_fit_gp(X_all, y_all))
 
         # Stage 2: (intermediates, inputs) -> final, paired rows only.
-        Z = torch.cat([paired_M, paired_X], dim=-1)
+        # Standardize intermediates with their stage-1 training mean/std
+        # before they enter stage 2. Without this, the stage-2 GP sees raw
+        # units (molecular weight ~1e5 next to Tg ~1e2 next to inputs in
+        # [0, 1]) and merely changing an intermediate's unit changes the
+        # suggested candidate. With it, units do not matter.
+        m_mean = torch.stack([mm for _, mm, _ in stage1])
+        m_std = torch.stack([msd for _, _, msd in stage1])
+        paired_M_std = (paired_M - m_mean) / m_std
+        Z = torch.cat([paired_M_std, paired_X], dim=-1)
         gp_y, ym, ys = _fit_gp(Z, paired_y)
         best_obs = paired_y.max().item()
 
@@ -213,8 +221,9 @@ class ChainBO:
             eps = torch.randn(S, len(pool), generator=g)
             ms.append(mu.unsqueeze(0) + var.sqrt().unsqueeze(0) * eps)
         M_samp = torch.stack(ms, dim=-1)                       # S x pool x k
+        M_samp_std = (M_samp - m_mean) / m_std
         Z_samp = torch.cat(
-            [M_samp, pool.unsqueeze(0).expand(S, -1, -1)], dim=-1)
+            [M_samp_std, pool.unsqueeze(0).expand(S, -1, -1)], dim=-1)
         mu_y, var_y = _gp_post(gp_y, ym, ys, Z_samp.reshape(-1, Z.shape[-1]))
         mu_y, var_y = mu_y.reshape(S, -1), var_y.reshape(S, -1)
         eps = torch.randn(S, len(pool), generator=g)

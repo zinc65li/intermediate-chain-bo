@@ -43,6 +43,24 @@ def main():
     assert info["intermediate_training_counts"]["particle_size"] == 70
     print("chain suggest OK:", cand[0], info)
 
+    # Changing an intermediate's unit must not change the suggestion:
+    # molecular-weight-scale (x1e5) and Tg-scale (x100) intermediates carry
+    # the same information as the unit-scale ones above.
+    target_big = Dataset("current", PARAMS, Xp,
+                         {"particle_size": m1 * 100000.0,
+                          "modulus": m2 * 100.0, "scratch": final(Xp)})
+    hist_big = Dataset("hist", PARAMS, Xi,
+                       {"particle_size": m1i * 100000.0,
+                        "modulus": m2i * 100.0,
+                        "scratch": torch.full((60,), float("nan"))})
+    bo_big = ChainBO(PARAMS, BOUNDS,
+                     intermediates=["particle_size", "modulus"])
+    cand_big, _ = bo_big.suggest(target_big, "scratch",
+                                 sources=[hist_big], q=1)
+    for p in PARAMS:
+        assert abs(cand_big[0][p] - cand[0][p]) < 1e-4, (p, cand_big, cand)
+    print("unit-rescaling invariance OK:", cand_big[0])
+
     # Too few paired rows must raise a clear error.
     few = Dataset("few", PARAMS, Xp[:2],
                   {"particle_size": m1[:2], "modulus": m2[:2],

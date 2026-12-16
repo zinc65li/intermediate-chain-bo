@@ -21,6 +21,10 @@ Bayesian optimization of function networks (Astudillo & Frazier, 2021):
 
 Relationships between intermediates and final performance do not need
 to be known in advance; stage 2 learns them from paired data.
+Intermediates are standardized internally before entering stage 2, so
+their units do not matter (molecular weight ~1e5 next to Tg ~1e2 is
+fine); a regression test checks that rescaling intermediates does not
+change the suggested candidate.
 
 ## Usage
 
